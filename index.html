@@ -30,17 +30,19 @@ select{font:inherit;padding:6px}
 #warn{position:absolute;top:8px;left:0;right:0;color:#fff;font-weight:bold;text-shadow:0 1px 4px #000;pointer-events:none;z-index:2}
 #retry{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4}
 .full #warn{position:fixed;top:40%}
+#get{position:absolute;right:14px;bottom:126px;width:72px;height:72px;margin:0;padding:0;border-radius:50%;background:#0005;border:3px solid #fffa;color:#fff;font-weight:bold;z-index:2;touch-action:none;user-select:none}
+.full #get{position:fixed;right:30px;bottom:calc(env(safe-area-inset-bottom,0px) + 134px)}
 #gifts{font-size:24px;overflow-wrap:anywhere}
 </style></head><body><main>
 <h1>Zara’s Obstacle Maze</h1>
 <p><button id="prev" aria-label="Previous level">◀</button> <b id="lv"></b> <button id="next" aria-label="Next level">▶</button></p>
 <p>Pick your character: <button data-h="0">🐱 Cat</button><button data-h="1">🤖 Robot</button><button data-h="2">🐰 Bunny</button><button data-h="3">🐸 Frog</button><button data-h="4">👧 Maya</button><button data-h="5">👦 Leo</button><button data-h="6">🥷 Ninja</button></p>
 <p><label>Difficulty <select id="diff"><option value="0">Easy</option><option value="1" selected>Medium</option><option value="2">Hard</option></select></label></p>
-<div id="stage"><canvas id="c" width="600" height="600"></canvas><div id="stick" aria-label="Joystick"><div id="knob"></div></div><button id="jump">⤒<br>Jump</button><div id="warn" aria-live="polite"></div><button id="retry" hidden>Caught! Try again</button><button id="nx" hidden>Next level ▶</button></div>
+<div id="stage"><canvas id="c" width="600" height="600"></canvas><div id="stick" aria-label="Joystick"><div id="knob"></div></div><button id="get">🎁<br>Collect</button><button id="jump">⤒<br>Jump</button><div id="warn" aria-live="polite"></div><button id="retry" hidden>Caught! Try again</button><button id="nx" hidden>Next level ▶</button></div>
 <p id="msg" aria-live="polite"></p>
 <button id="full">⛶ Full screen</button>
 <div id="pad" style="user-select:none;touch-action:none"><button id="view">🗺️ Map view</button></div>
-<h2>My gifts</h2><div id="gifts"></div>
+<h2>My gifts</h2><p id="bag"></p><div id="gifts"></div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -138,7 +140,7 @@ function build(){
  flames=fires.map(f=>{const[a,b]=pos(f);add(scene,box(.6,.04,.6),0x444444,a,.03,b);const o=add(scene,cone(.25,.6),0xff6b1a,a,.32,b);o.material.emissive.set(0x992200);return o});
  keyM=null;if(key>=0){const[a,b]=pos(key);keyM=add(scene,new THREE.TorusGeometry(.18,.06,8,20),0xffd32a,a,.4,b)}
  goal=new THREE.Group();add(goal,box(.06,.9,.06),0xffffff,0,.45,0);add(goal,box(.4,.25,.04),0xff4757,.22,.76,0);goal.position.set(n-1,0,n-1);scene.add(goal);
- hero=character(who);scene.add(hero);X=Z=0;foe=character(7);scene.add(foe);resetFoe();yaw=m[0].open[1]?Math.PI/2:Math.PI;eye=new THREE.PerspectiveCamera(75,1,.05,60)}
+ hero=character(who);scene.add(hero);X=Z=0;foe=character(7);scene.add(foe);resetFoe();placeItems();yaw=m[0].open[1]?Math.PI/2:Math.PI;eye=new THREE.PerspectiveCamera(75,1,.05,60)}
 function draw(){
  flames.forEach(o=>o.visible=lit());
  if(keyM)keyM.visible=key>=0}
@@ -206,6 +208,21 @@ addEventListener('keydown',e=>{if(e.code=='Space'){e.preventDefault();jump()}});
 $('nx').onclick=()=>$('next').onclick();
 $('retry').onclick=()=>load();
 $('diff').onchange=e=>{e.target.blur();load()};
+let items=[],bag='';try{bag=localStorage.zbag||''}catch(e){}
+function showBag(){$('bag').textContent='Collected on the way: '+(bag||'none yet')}
+function placeItems(){
+ const cells=new Set();while(cells.size<3)cells.add(1+Math.floor(rnd()*(n*n-2)));
+ items=[...cells].map(i=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.font='48px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(G[i%10],32,36);
+  const o=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c)}));o.scale.set(.45,.45,1);o.position.set(i%n,.4,Math.floor(i/n));scene.add(o);return{i,o,icon:G[i%10]}});
+ showBag()}
+function collect(){
+ const it=items.find(t=>t.i==p&&t.o.visible);
+ if(won)return;
+ if(!it){$('msg').textContent='Get closer to a gift first.';return}
+ it.o.visible=false;bag+=it.icon;try{localStorage.zbag=bag}catch(e){}
+ $('msg').textContent=`You collected ${it.icon}!`;showBag()}
+$('get').onpointerdown=collect;
+addEventListener('keydown',e=>{if(e.code=='KeyC'&&!e.repeat)collect()});
 $('view').onclick=()=>{map=!map;$('view').textContent=map?'👀 Follow view':'🗺️ Map view'};
 setInterval(()=>{burn();draw()},200);
 load();frame();
