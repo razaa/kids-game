@@ -14,18 +14,27 @@ canvas{width:100%;background:var(--card);border-radius:12px;touch-action:none}
 button{font:inherit;background:var(--card);color:var(--ink);border:2px solid var(--pop);border-radius:10px;padding:10px 18px;margin:3px;cursor:pointer}
 #c{aspect-ratio:1}
 .full #c{position:fixed;inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:0;z-index:1}
-.full #pad{position:fixed;left:0;right:0;bottom:env(safe-area-inset-bottom,0px);z-index:2;opacity:.85}
+#stage{position:relative}
+#stick{position:absolute;left:14px;bottom:18px;width:110px;height:110px;border-radius:50%;background:#0005;border:3px solid #fffa;touch-action:none;user-select:none;z-index:2}
+#knob{position:absolute;left:30px;top:30px;width:50px;height:50px;border-radius:50%;background:#fffd;pointer-events:none}
+.full #stage{position:static}
+.full #stick{position:fixed;left:24px;bottom:calc(env(safe-area-inset-bottom,0px) + 24px)}
+.full #pad{position:fixed;right:8px;bottom:env(safe-area-inset-bottom,0px);z-index:2;opacity:.85}
 .full #full{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:8px;z-index:2}
 .full #msg{position:fixed;top:calc(env(safe-area-inset-top,0px) + 60px);left:8px;right:8px;z-index:2;background:var(--card);border-radius:8px}
+#jump{position:absolute;right:14px;bottom:30px;width:84px;height:84px;margin:0;padding:0;border-radius:50%;background:#0005;border:3px solid #fffa;color:#fff;font-weight:bold;z-index:2;touch-action:none;user-select:none}
+.full #jump{position:fixed;right:24px;bottom:calc(env(safe-area-inset-bottom,0px) + 36px)}
+#nx{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3}
+.full #pad{left:8px;right:auto;top:calc(env(safe-area-inset-top,0px) + 8px);bottom:auto}
 #gifts{font-size:24px;overflow-wrap:anywhere}
 </style></head><body><main>
 <h1>Zara’s Obstacle Maze</h1>
 <p><button id="prev" aria-label="Previous level">◀</button> <b id="lv"></b> <button id="next" aria-label="Next level">▶</button></p>
 <p>Pick your character: <button data-h="0">🐱 Cat</button><button data-h="1">🤖 Robot</button><button data-h="2">🐰 Bunny</button><button data-h="3">🐸 Frog</button></p>
-<canvas id="c" width="600" height="600"></canvas>
+<div id="stage"><canvas id="c" width="600" height="600"></canvas><div id="stick" aria-label="Joystick"><div id="knob"></div></div><button id="jump">⤒<br>Jump</button><button id="nx" hidden>Next level ▶</button></div>
 <p id="msg" aria-live="polite"></p>
 <button id="full">⛶ Full screen</button>
-<div id="pad" style="user-select:none;touch-action:none"><button data-k="f">⬆️ Walk</button><br><button data-k="l">↩️ Turn</button><button data-k="b">⬇️ Back</button><button data-k="r">Turn ↪️</button><br><button id="view">🗺️ Map view</button></div>
+<div id="pad" style="user-select:none;touch-action:none"><button id="view">🗺️ Map view</button></div>
 <h2>My gifts</h2><div id="gifts"></div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -53,8 +62,8 @@ function load(){
 function gifts(){$('gifts').textContent=Array.from({length:best-1+(done()?1:0)},(_,i)=>G[i%10]).join('')||'Finish a level to win one!'}
 function done(){try{return !!localStorage.zmazeAll}catch(e){return false}}
 const lit=()=>Math.floor(Date.now()/1200)%2==0;
-function burn(){if(!won&&fires.includes(p)&&lit()){p=0;X=Z=0;$('msg').textContent='Ouch! Back to the start.'}}
-let X=0,Z=0,yaw=0,map=false,eye,last=0;const held={};
+function burn(){if(!won&&jt<=0&&Math.hypot(X-p%n,Z-Math.floor(p/n))<.3&&fires.includes(p)&&lit()){p=0;X=Z=0;$('msg').textContent='Ouch! Back to the start.'}}
+let X=0,Z=0,yaw=0,map=false,eye,last=0;const held={};let jt=0;
 let R,scene,cam,hero,walls,flames=[],keyM,goal,who=0,amb,sun,lamp;
 try{who=+localStorage.zhero||0}catch(e){}
 const mat=c=>new THREE.MeshLambertMaterial({color:c});
@@ -105,8 +114,10 @@ function walk(step){
 function frame(now){
  const dt=Math.min((now-last)/1000||0,.05);last=now;
  yaw+=((held.r||0)-(held.l||0))*1.8*dt;
- const go=(held.f||0)-(held.b||0);if(go&&!won)walk(go*.9*dt);
- hero.position.set(X,0,Z);hero.rotation.y=Math.PI-yaw;hero.visible=true;
+ const go=(held.f||0)-(held.b||0);if(go&&!won)walk(go*(jt>0?1.5:.9)*dt);
+ jt=Math.max(0,jt-dt);burn();
+ $('nx').hidden=!(won&&L<100&&document.body.classList.contains('full'));
+ hero.position.set(X,Math.sin(Math.PI*jt/.9)*.7,Z);hero.rotation.y=Math.PI-yaw;hero.visible=true;
  const cv=$('c'),w=cv.clientWidth,h=cv.clientHeight,asp=w/h;
  if(w&&(cv.width!=w||cv.height!=h))R.setSize(w,h,false);
  eye.aspect=asp;eye.updateProjectionMatrix();
@@ -140,6 +151,18 @@ $('c').onpointerup=$('c').onpointercancel=()=>t=null;
 function setFull(on){document.body.classList.toggle('full',on);$('full').textContent=on?'✕ Exit':'⛶ Full screen'}
 $('full').onclick=()=>{const on=!document.body.classList.contains('full');setFull(on);try{const q=on?document.documentElement.requestFullscreen?.():document.fullscreenElement&&document.exitFullscreen();q&&q.catch(()=>{})}catch(e){}};
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)setFull(false)});
+let sid=null;const st=$('stick');
+function steer(e){const r=st.getBoundingClientRect();let a=(e.clientX-r.left-r.width/2)/40,b=(e.clientY-r.top-r.height/2)/40;const d=Math.max(1,Math.hypot(a,b));a/=d;b/=d;
+ $('knob').style.transform=`translate(${a*35}px,${b*35}px)`;
+ const z=v=>v>.25?v:0;held.r=z(a);held.l=z(-a);held.b=z(b);held.f=z(-b)}
+function drop(e){if(e.pointerId!==sid)return;sid=null;held.f=held.b=held.l=held.r=0;$('knob').style.transform=''}
+st.onpointerdown=e=>{sid=e.pointerId;st.setPointerCapture(sid);steer(e)};
+st.onpointermove=e=>{if(e.pointerId===sid)steer(e)};
+st.onpointerup=st.onpointercancel=st.onlostpointercapture=drop;
+const jump=()=>{if(!won&&jt<=0)jt=.9};
+$('jump').onpointerdown=jump;
+addEventListener('keydown',e=>{if(e.code=='Space'){e.preventDefault();jump()}});
+$('nx').onclick=()=>$('next').onclick();
 $('view').onclick=()=>{map=!map;$('view').textContent=map?'👀 Follow view':'🗺️ Map view'};
 setInterval(()=>{burn();draw()},200);
 load();frame();
