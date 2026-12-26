@@ -26,12 +26,17 @@ button{font:inherit;background:var(--card);color:var(--ink);border:2px solid var
 .full #jump{position:fixed;right:24px;bottom:calc(env(safe-area-inset-bottom,0px) + 36px)}
 #nx{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3}
 .full #pad{left:8px;right:auto;top:calc(env(safe-area-inset-top,0px) + 8px);bottom:auto}
+select{font:inherit;padding:6px}
+#warn{position:absolute;top:8px;left:0;right:0;color:#fff;font-weight:bold;text-shadow:0 1px 4px #000;pointer-events:none;z-index:2}
+#retry{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4}
+.full #warn{position:fixed;top:40%}
 #gifts{font-size:24px;overflow-wrap:anywhere}
 </style></head><body><main>
 <h1>Zara’s Obstacle Maze</h1>
 <p><button id="prev" aria-label="Previous level">◀</button> <b id="lv"></b> <button id="next" aria-label="Next level">▶</button></p>
-<p>Pick your character: <button data-h="0">🐱 Cat</button><button data-h="1">🤖 Robot</button><button data-h="2">🐰 Bunny</button><button data-h="3">🐸 Frog</button></p>
-<div id="stage"><canvas id="c" width="600" height="600"></canvas><div id="stick" aria-label="Joystick"><div id="knob"></div></div><button id="jump">⤒<br>Jump</button><button id="nx" hidden>Next level ▶</button></div>
+<p>Pick your character: <button data-h="0">🐱 Cat</button><button data-h="1">🤖 Robot</button><button data-h="2">🐰 Bunny</button><button data-h="3">🐸 Frog</button><button data-h="4">👧 Maya</button><button data-h="5">👦 Leo</button><button data-h="6">🥷 Ninja</button></p>
+<p><label>Difficulty <select id="diff"><option value="0">Easy</option><option value="1" selected>Medium</option><option value="2">Hard</option></select></label></p>
+<div id="stage"><canvas id="c" width="600" height="600"></canvas><div id="stick" aria-label="Joystick"><div id="knob"></div></div><button id="jump">⤒<br>Jump</button><div id="warn" aria-live="polite"></div><button id="retry" hidden>Caught! Try again</button><button id="nx" hidden>Next level ▶</button></div>
 <p id="msg" aria-live="polite"></p>
 <button id="full">⛶ Full screen</button>
 <div id="pad" style="user-select:none;touch-action:none"><button id="view">🗺️ Map view</button></div>
@@ -62,7 +67,7 @@ function load(){
 function gifts(){$('gifts').textContent=Array.from({length:best-1+(done()?1:0)},(_,i)=>G[i%10]).join('')||'Finish a level to win one!'}
 function done(){try{return !!localStorage.zmazeAll}catch(e){return false}}
 const lit=()=>Math.floor(Date.now()/1200)%2==0;
-function burn(){if(!won&&jt<=0&&Math.hypot(X-p%n,Z-Math.floor(p/n))<.3&&fires.includes(p)&&lit()){p=0;X=Z=0;$('msg').textContent='Ouch! Back to the start.'}}
+function burn(){if(!won&&jt<=0&&Math.hypot(X-p%n,Z-Math.floor(p/n))<.3&&fires.includes(p)&&lit()){p=0;X=Z=0;resetFoe();$('msg').textContent='Ouch! Back to the start.'}}
 let X=0,Z=0,yaw=0,map=false,eye,last=0;const held={};let jt=0;
 let R,scene,cam,hero,walls,flames=[],keyM,goal,who=0,amb,sun,lamp;
 try{who=+localStorage.zhero||0}catch(e){}
@@ -70,7 +75,43 @@ const mat=c=>new THREE.MeshLambertMaterial({color:c});
 function add(g,geo,c,X,Y,Z){const o=new THREE.Mesh(geo,mat(c));o.position.set(X,Y,Z);g.add(o);return o}
 const ball=r=>new THREE.SphereGeometry(r,16,12),box=(a,b,c)=>new THREE.BoxGeometry(a,b,c),cone=(r,h)=>new THREE.ConeGeometry(r,h,12);
 const pos=i=>[i%n,Math.floor(i/n)];
+function human(k){
+ const g=new THREE.Group(),[shirt,hair,skin]={4:[0xe84393,0x4a2c1d,0xc98a62],5:[0x2e86de,0xd99a2b,0xf2c29b],6:[0x222f3e,0x111111,0xe0a878],7:[0x3b1452,0x111111,0x9bd16f]}[k];
+ for(const q of[-1,1]){
+  add(g,box(.09,.24,.1),0x34495e,q*.07,.12,0);
+  add(g,box(.07,.25,.08),shirt,q*.19,.38,0);
+  add(g,ball(.025),k==7?0xff2222:0x111111,q*.055,.66,.135)}
+ add(g,box(.28,.28,.18),shirt,0,.38,0);
+ add(g,ball(.15),skin,0,.65,0);
+ add(g,ball(.155),hair,0,.7,-.04);
+ if(k==4)add(g,ball(.08),hair,0,.66,-.21);
+ if(k==5)add(g,box(.2,.05,.14),0xff4757,0,.8,.09);
+ if(k==6)add(g,box(.31,.09,.31),shirt,0,.58,0);
+ if(k==7){add(g,box(.42,.55,.04),0xc0392b,0,.35,-.14);for(const q of[-1,1])add(g,cone(.05,.18),0xffd32a,q*.1,.86,0);g.scale.set(1.2,1.2,1.2)}
+ return g}
+let foe,foeX=0,foeZ=0,tgt=0,wait=0,over=false;
+function resetFoe(){foeX=foeZ=tgt=0;over=false;wait=[8,5,3][$('diff').value];$('retry').hidden=true;$('warn').textContent=''}
+function nextCell(from){
+ const prev={[p]:p},q=[p];
+ for(const i of q)D.forEach(([a,b],d)=>{const j=i+a+b*n;if(m[i].open[d]&&prev[j]===undefined){prev[j]=i;q.push(j)}});
+ return prev[from]}
+function chase(dt){
+ foe.visible=wait<=0;
+ if(won||(!X&&!Z&&wait>0&&!foeX))return;
+ if(wait>0){wait-=dt;$('warn').textContent=`Villain arrives in ${Math.ceil(wait)}…`;return}
+ const here=Math.round(foeZ)*n+Math.round(foeX),close=here==p;
+ let tx=close?X:tgt%n,tz=close?Z:Math.floor(tgt/n);
+ let dx=tx-foeX,dz=tz-foeZ,d=Math.hypot(dx,dz);
+ if(!close&&d<.02){tgt=nextCell(tgt);return}
+ if(close)tgt=here;
+ const st=Math.min(d,[.4,.6,.8][$('diff').value]*dt);
+ if(d){foeX+=dx/d*st;foeZ+=dz/d*st;foe.rotation.y=Math.atan2(dx,dz)}
+ foe.position.set(foeX,0,foeZ);
+ const gap=Math.hypot(X-foeX,Z-foeZ);
+ $('warn').textContent=gap<2?'Run! The villain is close!':'';
+ if(gap<.35){won=over=true;$('retry').hidden=false;$('warn').textContent='';$('msg').textContent='Game over! The villain caught you.'}}
 function character(k){
+ if(k>3)return human(k);
  const g=new THREE.Group(),c=[0xff9f43,0x9fb4c7,0xf6a5c0,0x4cc552][k];
  add(g,k==1?box(.36,.3,.3):ball(.2),c,0,.22,0);
  add(g,k==1?box(.34,.28,.3):ball(.18),c,0,.52,0);
@@ -97,7 +138,7 @@ function build(){
  flames=fires.map(f=>{const[a,b]=pos(f);add(scene,box(.6,.04,.6),0x444444,a,.03,b);const o=add(scene,cone(.25,.6),0xff6b1a,a,.32,b);o.material.emissive.set(0x992200);return o});
  keyM=null;if(key>=0){const[a,b]=pos(key);keyM=add(scene,new THREE.TorusGeometry(.18,.06,8,20),0xffd32a,a,.4,b)}
  goal=new THREE.Group();add(goal,box(.06,.9,.06),0xffffff,0,.45,0);add(goal,box(.4,.25,.04),0xff4757,.22,.76,0);goal.position.set(n-1,0,n-1);scene.add(goal);
- hero=character(who);scene.add(hero);X=Z=0;yaw=m[0].open[1]?Math.PI/2:Math.PI;eye=new THREE.PerspectiveCamera(75,1,.05,60)}
+ hero=character(who);scene.add(hero);X=Z=0;foe=character(7);scene.add(foe);resetFoe();yaw=m[0].open[1]?Math.PI/2:Math.PI;eye=new THREE.PerspectiveCamera(75,1,.05,60)}
 function draw(){
  flames.forEach(o=>o.visible=lit());
  if(keyM)keyM.visible=key>=0}
@@ -115,8 +156,8 @@ function frame(now){
  const dt=Math.min((now-last)/1000||0,.05);last=now;
  yaw+=((held.r||0)-(held.l||0))*1.8*dt;
  const go=(held.f||0)-(held.b||0);if(go&&!won)walk(go*(jt>0?1.5:.9)*dt);
- jt=Math.max(0,jt-dt);burn();
- $('nx').hidden=!(won&&L<100&&document.body.classList.contains('full'));
+ jt=Math.max(0,jt-dt);burn();chase(dt);
+ $('nx').hidden=!(won&&!over&&L<100&&document.body.classList.contains('full'));
  hero.position.set(X,Math.sin(Math.PI*jt/.9)*.7,Z);hero.rotation.y=Math.PI-yaw;hero.visible=true;
  const cv=$('c'),w=cv.clientWidth,h=cv.clientHeight,asp=w/h;
  if(w&&(cv.width!=w||cv.height!=h))R.setSize(w,h,false);
@@ -163,6 +204,8 @@ const jump=()=>{if(!won&&jt<=0)jt=.9};
 $('jump').onpointerdown=jump;
 addEventListener('keydown',e=>{if(e.code=='Space'){e.preventDefault();jump()}});
 $('nx').onclick=()=>$('next').onclick();
+$('retry').onclick=()=>load();
+$('diff').onchange=e=>{e.target.blur();load()};
 $('view').onclick=()=>{map=!map;$('view').textContent=map?'👀 Follow view':'🗺️ Map view'};
 setInterval(()=>{burn();draw()},200);
 load();frame();
