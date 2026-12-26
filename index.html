@@ -12,6 +12,11 @@ main{max-width:420px;margin:auto;padding:12px}
 h1{color:var(--pop);margin:4px 0}
 canvas{width:100%;background:var(--card);border-radius:12px;touch-action:none}
 button{font:inherit;background:var(--card);color:var(--ink);border:2px solid var(--pop);border-radius:10px;padding:10px 18px;margin:3px;cursor:pointer}
+#c{aspect-ratio:1}
+.full #c{position:fixed;inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:0;z-index:1}
+.full #pad{position:fixed;left:0;right:0;bottom:env(safe-area-inset-bottom,0px);z-index:2;opacity:.85}
+.full #full{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:8px;z-index:2}
+.full #msg{position:fixed;top:calc(env(safe-area-inset-top,0px) + 60px);left:8px;right:8px;z-index:2;background:var(--card);border-radius:8px}
 #gifts{font-size:24px;overflow-wrap:anywhere}
 </style></head><body><main>
 <h1>Zara’s Obstacle Maze</h1>
@@ -19,7 +24,8 @@ button{font:inherit;background:var(--card);color:var(--ink);border:2px solid var
 <p>Pick your character: <button data-h="0">🐱 Cat</button><button data-h="1">🤖 Robot</button><button data-h="2">🐰 Bunny</button><button data-h="3">🐸 Frog</button></p>
 <canvas id="c" width="600" height="600"></canvas>
 <p id="msg" aria-live="polite"></p>
-<div style="user-select:none;touch-action:none"><button data-k="f">⬆️ Walk</button><br><button data-k="l">↩️ Turn</button><button data-k="b">⬇️ Back</button><button data-k="r">Turn ↪️</button><br><button id="view">🗺️ Map view</button></div>
+<button id="full">⛶ Full screen</button>
+<div id="pad" style="user-select:none;touch-action:none"><button data-k="f">⬆️ Walk</button><br><button data-k="l">↩️ Turn</button><button data-k="b">⬇️ Back</button><button data-k="r">Turn ↪️</button><br><button id="view">🗺️ Map view</button></div>
 <h2>My gifts</h2><div id="gifts"></div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -98,12 +104,16 @@ function walk(step){
  if(q!=p){p=q;arrive()}}
 function frame(now){
  const dt=Math.min((now-last)/1000||0,.05);last=now;
- yaw+=((held.r||0)-(held.l||0))*2.5*dt;
- const go=(held.f||0)-(held.b||0);if(go&&!won)walk(go*1.6*dt);
- hero.position.set(X,0,Z);hero.rotation.y=Math.PI-yaw;hero.visible=map;
+ yaw+=((held.r||0)-(held.l||0))*1.8*dt;
+ const go=(held.f||0)-(held.b||0);if(go&&!won)walk(go*.9*dt);
+ hero.position.set(X,0,Z);hero.rotation.y=Math.PI-yaw;hero.visible=true;
+ const cv=$('c'),w=cv.clientWidth,h=cv.clientHeight,asp=w/h;
+ if(w&&(cv.width!=w||cv.height!=h))R.setSize(w,h,false);
+ eye.aspect=asp;eye.updateProjectionMatrix();
+ const v=3.5*Math.max(1,1/asp);cam.left=-v*asp;cam.right=v*asp;cam.top=v;cam.bottom=-v;cam.updateProjectionMatrix();
  lamp.position.set(X,1,Z);
  if(map){cam.position.set(X+8,8,Z+8);cam.lookAt(X,0,Z)}
- eye.position.set(X,.6,Z);eye.rotation.y=-yaw;
+ const fx=Math.sin(yaw),fz=-Math.cos(yaw);eye.position.set(X-fx*.75,2,Z-fz*.75);eye.lookAt(X+fx*.6,.2,Z+fz*.6);
  if(keyM)keyM.rotation.y+=.04;
  R.render(scene,map?cam:eye);requestAnimationFrame(frame)}
 document.querySelectorAll('[data-h]').forEach(e=>e.onclick=()=>{who=+e.dataset.h;try{localStorage.zhero=who}catch(x){}
@@ -127,7 +137,10 @@ document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=e=>{b.setPoint
 let t=null;$('c').onpointerdown=e=>{t=e.clientX;$('c').setPointerCapture(e.pointerId)};
 $('c').onpointermove=e=>{if(t!==null){yaw+=(e.clientX-t)*.008;t=e.clientX}};
 $('c').onpointerup=$('c').onpointercancel=()=>t=null;
-$('view').onclick=()=>{map=!map;$('view').textContent=map?'👀 Inside view':'🗺️ Map view'};
+function setFull(on){document.body.classList.toggle('full',on);$('full').textContent=on?'✕ Exit':'⛶ Full screen'}
+$('full').onclick=()=>{const on=!document.body.classList.contains('full');setFull(on);try{const q=on?document.documentElement.requestFullscreen?.():document.fullscreenElement&&document.exitFullscreen();q&&q.catch(()=>{})}catch(e){}};
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)setFull(false)});
+$('view').onclick=()=>{map=!map;$('view').textContent=map?'👀 Follow view':'🗺️ Map view'};
 setInterval(()=>{burn();draw()},200);
 load();frame();
 </script></body></html>
