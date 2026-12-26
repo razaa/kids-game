@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Zara’s Obstacle Maze</title>
+<meta name="claude:search" content="A 3D maze game with pick-your-character (cat, robot, bunny, frog), 100 levels that get harder, with blinking fire, keys and darkness. Players walk in first person or switch to an isometric map view, and move with arrows or swipes and collect virtual gifts.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#e6f6f1;--ink:#173b45;--card:#fff;--pop:#7446d8;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#10262d;--ink:#e6f6f1;--card:#1b3a43;--pop:#b79bff;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#10262d;--ink:#e6f6f1;--card:#1b3a43;--pop:#b79bff;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px ui-rounded,"Trebuchet MS",sans-serif;text-align:center}
+main{max-width:420px;margin:auto;padding:12px}
+h1{color:var(--pop);margin:4px 0}
+canvas{width:100%;background:var(--card);border-radius:12px;touch-action:none}
+button{font:inherit;background:var(--card);color:var(--ink);border:2px solid var(--pop);border-radius:10px;padding:10px 18px;margin:3px;cursor:pointer}
+#gifts{font-size:24px;overflow-wrap:anywhere}
+</style></head><body><main>
+<h1>Zara’s Obstacle Maze</h1>
+<p><button id="prev" aria-label="Previous level">◀</button> <b id="lv"></b> <button id="next" aria-label="Next level">▶</button></p>
+<p>Pick your character: <button data-h="0">🐱 Cat</button><button data-h="1">🤖 Robot</button><button data-h="2">🐰 Bunny</button><button data-h="3">🐸 Frog</button></p>
+<canvas id="c" width="600" height="600"></canvas>
+<p id="msg" aria-live="polite"></p>
+<div style="user-select:none;touch-action:none"><button data-k="f">⬆️ Walk</button><br><button data-k="l">↩️ Turn</button><button data-k="b">⬇️ Back</button><button data-k="r">Turn ↪️</button><br><button id="view">🗺️ Map view</button></div>
+<h2>My gifts</h2><div id="gifts"></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),D=[[0,-1],[1,0],[0,1],[-1,0]];
+const G=['🎈','🍭','🧸','🦄','🚀','🐶','🍩','🎨','⚽','👑'];
+let best=1;try{best=Math.min(100,+localStorage.zmaze||1)}catch(e){}
+let L=best,n,m,p,key,fires,won,seed;
+const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+function load(){
+ seed=L*9973;n=5+Math.floor((L-1)/5);won=false;p=0;
+ m=Array.from({length:n*n},()=>({open:[],from:-1}));
+ const st=[0],seen=new Set([0]);
+ while(st.length){const i=st.at(-1),o=[];
+  D.forEach(([a,b],d)=>{const X=i%n+a,Y=Math.floor(i/n)+b,j=Y*n+X;if(X>=0&&Y>=0&&X<n&&Y<n&&!seen.has(j))o.push([d,j])});
+  if(!o.length){st.pop();continue}
+  const[d,j]=o[Math.floor(rnd()*o.length)];
+  m[i].open[d]=1;m[j].open[(d+2)%4]=1;m[j].from=i;seen.add(j);st.push(j)}
+ const path=[];for(let i=n*n-1;i>0;i=m[i].from)path.push(i);
+ fires=[];if(L>10){const gap=Math.max(3,9-Math.floor(L/15));for(let k=2;k<path.length-2;k+=gap)fires.push(path[k])}
+ key=L>30?1+Math.floor(rnd()*(n*n-2)):-1;
+ $('lv').textContent=`Level ${L} of 100`;
+ $('msg').textContent=L>60?'It’s dark! Find the key, dodge the fire.':L>30?'Grab the key 🔑 before the flag.':L>10?'Don’t touch the fire while it’s lit!':'Reach the flag 🏁';
+ gifts();build();draw()}
+function gifts(){$('gifts').textContent=Array.from({length:best-1+(done()?1:0)},(_,i)=>G[i%10]).join('')||'Finish a level to win one!'}
+function done(){try{return !!localStorage.zmazeAll}catch(e){return false}}
+const lit=()=>Math.floor(Date.now()/1200)%2==0;
+function burn(){if(!won&&fires.includes(p)&&lit()){p=0;X=Z=0;$('msg').textContent='Ouch! Back to the start.'}}
+let X=0,Z=0,yaw=0,map=false,eye,last=0;const held={};
+let R,scene,cam,hero,walls,flames=[],keyM,goal,who=0,amb,sun,lamp;
+try{who=+localStorage.zhero||0}catch(e){}
+const mat=c=>new THREE.MeshLambertMaterial({color:c});
+function add(g,geo,c,X,Y,Z){const o=new THREE.Mesh(geo,mat(c));o.position.set(X,Y,Z);g.add(o);return o}
+const ball=r=>new THREE.SphereGeometry(r,16,12),box=(a,b,c)=>new THREE.BoxGeometry(a,b,c),cone=(r,h)=>new THREE.ConeGeometry(r,h,12);
+const pos=i=>[i%n,Math.floor(i/n)];
+function character(k){
+ const g=new THREE.Group(),c=[0xff9f43,0x9fb4c7,0xf6a5c0,0x4cc552][k];
+ add(g,k==1?box(.36,.3,.3):ball(.2),c,0,.22,0);
+ add(g,k==1?box(.34,.28,.3):ball(.18),c,0,.52,0);
+ for(const q of[-1,1]){
+  if(k==0)add(g,cone(.07,.14),c,q*.11,.71,0);
+  if(k==1)add(g,ball(.04),0xff4757,0,.74,0);
+  if(k==2)add(g,box(.07,.3,.06),c,q*.09,.78,0);
+  if(k==3)add(g,ball(.07),c,q*.1,.68,.05);
+  add(g,ball(.035),0x10262d,q*.08,k==3?.7:.55,k==1?.16:k==3?.11:.165)}
+ return g}
+function build(){
+ if(!R){R=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});R.setSize(600,600,false)}
+ scene=new THREE.Scene();scene.background=new THREE.Color(L>60?0x06141a:0x9ad8f0);
+ cam=new THREE.OrthographicCamera(-3.5,3.5,3.5,-3.5,.1,100);
+ amb=new THREE.AmbientLight(0xffffff,L>60?.08:.65);sun=new THREE.DirectionalLight(0xffffff,L>60?0:.6);sun.position.set(3,8,5);
+ lamp=new THREE.PointLight(0xfff0c0,L>60?1.3:0,5);scene.add(amb,sun,lamp);
+ add(scene,box(n,.2,n),0x8fcf72,n/2-.5,-.1,n/2-.5);
+ const wg=box(1.12,1.1,.12),sg=box(.12,1.1,1.12);
+ m.forEach((c,i)=>{const[a,b]=pos(i);
+  if(!c.open[0])add(scene,wg,0x7446d8,a,.55,b-.5);
+  if(!c.open[3])add(scene,sg,0x8b5cf6,a-.5,.55,b);
+  if(b==n-1)add(scene,wg,0x7446d8,a,.55,b+.5);
+  if(a==n-1)add(scene,sg,0x8b5cf6,a+.5,.55,b)});
+ flames=fires.map(f=>{const[a,b]=pos(f);add(scene,box(.6,.04,.6),0x444444,a,.03,b);const o=add(scene,cone(.25,.6),0xff6b1a,a,.32,b);o.material.emissive.set(0x992200);return o});
+ keyM=null;if(key>=0){const[a,b]=pos(key);keyM=add(scene,new THREE.TorusGeometry(.18,.06,8,20),0xffd32a,a,.4,b)}
+ goal=new THREE.Group();add(goal,box(.06,.9,.06),0xffffff,0,.45,0);add(goal,box(.4,.25,.04),0xff4757,.22,.76,0);goal.position.set(n-1,0,n-1);scene.add(goal);
+ hero=character(who);scene.add(hero);X=Z=0;yaw=m[0].open[1]?Math.PI/2:Math.PI;eye=new THREE.PerspectiveCamera(75,1,.05,60)}
+function draw(){
+ flames.forEach(o=>o.visible=lit());
+ if(keyM)keyM.visible=key>=0}
+function walk(step){
+ let nx=X+Math.sin(yaw)*step,nz=Z-Math.cos(yaw)*step;
+ const cx=Math.round(X),cz=Math.round(Z),o=m[cz*n+cx].open,l=.26;
+ let dx=nx-cx,dz=nz-cz;
+ if(!o[1])dx=Math.min(dx,l);if(!o[3])dx=Math.max(dx,-l);
+ if(!o[2])dz=Math.min(dz,l);if(!o[0])dz=Math.max(dz,-l);
+ if(Math.abs(dx)>l&&Math.abs(dz)>l){if(Math.abs(dx)<Math.abs(dz))dx=Math.sign(dx)*l;else dz=Math.sign(dz)*l}
+ X=cx+dx;Z=cz+dz;
+ const q=Math.round(Z)*n+Math.round(X);
+ if(q!=p){p=q;arrive()}}
+function frame(now){
+ const dt=Math.min((now-last)/1000||0,.05);last=now;
+ yaw+=((held.r||0)-(held.l||0))*2.5*dt;
+ const go=(held.f||0)-(held.b||0);if(go&&!won)walk(go*1.6*dt);
+ hero.position.set(X,0,Z);hero.rotation.y=Math.PI-yaw;hero.visible=map;
+ lamp.position.set(X,1,Z);
+ if(map){cam.position.set(X+8,8,Z+8);cam.lookAt(X,0,Z)}
+ eye.position.set(X,.6,Z);eye.rotation.y=-yaw;
+ if(keyM)keyM.rotation.y+=.04;
+ R.render(scene,map?cam:eye);requestAnimationFrame(frame)}
+document.querySelectorAll('[data-h]').forEach(e=>e.onclick=()=>{who=+e.dataset.h;try{localStorage.zhero=who}catch(x){}
+ const old=hero;scene.remove(old);hero=character(who);scene.add(hero)});
+function arrive(){
+ if(p==key){key=-1;$('msg').textContent='You got the key!'}
+ burn();
+ if(p==n*n-1&&key<0&&!won){won=true;
+  $('msg').textContent=`You won a ${G[(L-1)%10]}! `+(L<100?'Press ▶ for the next level.':'You beat all 100 levels!');
+  if(L<100)best=Math.max(best,L+1);
+  try{localStorage.zmaze=best;if(L==100)localStorage.zmazeAll=1}catch(e){}
+  gifts()}
+ draw()}
+$('prev').onclick=()=>{if(L>1){L--;load()}};
+$('next').onclick=()=>{if(L<best){L++;load()}else $('msg').textContent='Finish this level first!'};
+const K={ArrowUp:'f',KeyW:'f',ArrowDown:'b',KeyS:'b',ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r'};
+onkeydown=e=>{if(K[e.code]){e.preventDefault();held[K[e.code]]=1}};
+onkeyup=e=>{held[K[e.code]]=0};
+onblur=()=>{for(const k in held)held[k]=0};
+document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);held[b.dataset.k]=1};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>held[b.dataset.k]=0;b.oncontextmenu=e=>e.preventDefault()});
+let t=null;$('c').onpointerdown=e=>{t=e.clientX;$('c').setPointerCapture(e.pointerId)};
+$('c').onpointermove=e=>{if(t!==null){yaw+=(e.clientX-t)*.008;t=e.clientX}};
+$('c').onpointerup=$('c').onpointercancel=()=>t=null;
+$('view').onclick=()=>{map=!map;$('view').textContent=map?'👀 Inside view':'🗺️ Map view'};
+setInterval(()=>{burn();draw()},200);
+load();frame();
+</script></body></html>
