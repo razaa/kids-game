@@ -38,6 +38,8 @@ select{font:inherit;padding:6px}
 <p><button id="prev" aria-label="Previous level">◀</button> <b id="lv"></b> <button id="next" aria-label="Next level">▶</button></p>
 <p>Pick your character: <button data-h="0">🐱 Cat</button><button data-h="1">🤖 Robot</button><button data-h="2">🐰 Bunny</button><button data-h="3">🐸 Frog</button><button data-h="4">👧 Maya</button><button data-h="5">👦 Leo</button><button data-h="6">🥷 Ninja</button></p>
 <p><label>Difficulty <select id="diff"><option value="0">Easy</option><option value="1" selected>Medium</option><option value="2">Hard</option></select></label></p>
+<p><button id="host">👫 Create room</button> <input id="code" maxlength="6" placeholder="CODE" aria-label="Room code" size="7"> <button id="join">Join</button> <button id="race" hidden>Next race</button></p>
+<p id="net" aria-live="polite">Playing solo</p>
 <div id="stage"><canvas id="c" width="600" height="600"></canvas><div id="stick" aria-label="Joystick"><div id="knob"></div></div><button id="get">🎁<br>Collect</button><button id="jump">⤒<br>Jump</button><div id="warn" aria-live="polite"></div><button id="retry" hidden>Caught! Try again</button><button id="nx" hidden>Next level ▶</button></div>
 <p id="msg" aria-live="polite"></p>
 <button id="full">⛶ Full screen</button>
@@ -45,6 +47,7 @@ select{font:inherit;padding:6px}
 <h2>My gifts</h2><p id="bag"></p><div id="gifts"></div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),D=[[0,-1],[1,0],[0,1],[-1,0]];
 const G=['🎈','🍭','🧸','🦄','🚀','🐶','🍩','🎨','⚽','👑'];
@@ -98,6 +101,7 @@ function nextCell(from){
  for(const i of q)D.forEach(([a,b],d)=>{const j=i+a+b*n;if(m[i].open[d]&&prev[j]===undefined){prev[j]=i;q.push(j)}});
  return prev[from]}
 function chase(dt){
+ if(conn){foe.visible=false;$('warn').textContent='';return}
  foe.visible=wait<=0;
  if(won||(!X&&!Z&&wait>0&&!foeX))return;
  if(wait>0){wait-=dt;$('warn').textContent=`Villain arrives in ${Math.ceil(wait)}…`;return}
@@ -140,7 +144,7 @@ function build(){
  flames=fires.map(f=>{const[a,b]=pos(f);add(scene,box(.6,.04,.6),0x444444,a,.03,b);const o=add(scene,cone(.25,.6),0xff6b1a,a,.32,b);o.material.emissive.set(0x992200);return o});
  keyM=null;if(key>=0){const[a,b]=pos(key);keyM=add(scene,new THREE.TorusGeometry(.18,.06,8,20),0xffd32a,a,.4,b)}
  goal=new THREE.Group();add(goal,box(.06,.9,.06),0xffffff,0,.45,0);add(goal,box(.4,.25,.04),0xff4757,.22,.76,0);goal.position.set(n-1,0,n-1);scene.add(goal);
- hero=character(who);scene.add(hero);X=Z=0;foe=character(7);scene.add(foe);resetFoe();placeItems();yaw=m[0].open[1]?Math.PI/2:Math.PI;eye=new THREE.PerspectiveCamera(75,1,.05,60)}
+ hero=character(who);scene.add(hero);X=Z=0;foe=character(7);scene.add(foe);resetFoe();placeItems();addRival();yaw=m[0].open[1]?Math.PI/2:Math.PI;eye=new THREE.PerspectiveCamera(75,1,.05,60)}
 function draw(){
  flames.forEach(o=>o.visible=lit());
  if(keyM)keyM.visible=key>=0}
@@ -158,8 +162,8 @@ function frame(now){
  const dt=Math.min((now-last)/1000||0,.05);last=now;
  yaw+=((held.r||0)-(held.l||0))*1.8*dt;
  const go=(held.f||0)-(held.b||0);if(go&&!won)walk(go*(jt>0?1.5:.9)*dt);
- jt=Math.max(0,jt-dt);burn();chase(dt);
- $('nx').hidden=!(won&&!over&&L<100&&document.body.classList.contains('full'));
+ jt=Math.max(0,jt-dt);burn();chase(dt);net(now);
+ $('nx').hidden=!(won&&!over&&!conn&&L<100&&document.body.classList.contains('full'));
  hero.position.set(X,Math.sin(Math.PI*jt/.9)*.7,Z);hero.rotation.y=Math.PI-yaw;hero.visible=true;
  const cv=$('c'),w=cv.clientWidth,h=cv.clientHeight,asp=w/h;
  if(w&&(cv.width!=w||cv.height!=h))R.setSize(w,h,false);
@@ -184,7 +188,7 @@ function arrive(){
 $('prev').onclick=()=>{if(L>1){L--;load()}};
 $('next').onclick=()=>{if(L<best){L++;load()}else $('msg').textContent='Finish this level first!'};
 const K={ArrowUp:'f',KeyW:'f',ArrowDown:'b',KeyS:'b',ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r'};
-onkeydown=e=>{if(K[e.code]){e.preventDefault();held[K[e.code]]=1}};
+onkeydown=e=>{if(e.target.id==='code')return;if(K[e.code]){e.preventDefault();held[K[e.code]]=1}};
 onkeyup=e=>{held[K[e.code]]=0};
 onblur=()=>{for(const k in held)held[k]=0};
 document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);held[b.dataset.k]=1};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>held[b.dataset.k]=0;b.oncontextmenu=e=>e.preventDefault()});
@@ -204,7 +208,7 @@ st.onpointermove=e=>{if(e.pointerId===sid)steer(e)};
 st.onpointerup=st.onpointercancel=st.onlostpointercapture=drop;
 const jump=()=>{if(!won&&jt<=0)jt=.9};
 $('jump').onpointerdown=jump;
-addEventListener('keydown',e=>{if(e.code=='Space'){e.preventDefault();jump()}});
+addEventListener('keydown',e=>{if(e.code=='Space'&&e.target.id!=='code'){e.preventDefault();jump()}});
 $('nx').onclick=()=>$('next').onclick();
 $('retry').onclick=()=>load();
 $('diff').onchange=e=>{e.target.blur();load()};
@@ -222,8 +226,42 @@ function collect(){
  it.o.visible=false;bag+=it.icon;try{localStorage.zbag=bag}catch(e){}
  $('msg').textContent=`You collected ${it.icon}!`;showBag()}
 $('get').onpointerdown=collect;
-addEventListener('keydown',e=>{if(e.code=='KeyC'&&!e.repeat)collect()});
+addEventListener('keydown',e=>{if(e.code=='KeyC'&&e.target.id!=='code'&&!e.repeat)collect()});
 $('view').onclick=()=>{map=!map;$('view').textContent=map?'👀 Follow view':'🗺️ Map view'};
 setInterval(()=>{burn();draw()},200);
+let peer,conn,isHost=false,rival,rivalWho=-1,other=null,sentL=0,told=false,lastSend=0;
+const say=t=>$('net').textContent=t;
+function addRival(){rival=null;rivalWho=-1;other=null;told=false}
+function net(now){
+ if(!conn||!conn.open)return;
+ if(isHost&&sentL!==L){conn.send({t:'level',L});sentL=L}
+ if(now-lastSend>66){lastSend=now;conn.send({t:'pos',L,x:X,z:Z,yaw,who,y:hero.position.y})}
+ if(won&&!over&&!told){told=true;conn.send({t:'win',L});$('msg').textContent='🏆 You won the race!'}
+ if(other&&other.L===L){
+  if(rivalWho!==other.who){if(rival)scene.remove(rival);rivalWho=other.who;rival=character(rivalWho);scene.add(rival)}
+  rival.position.set(other.x,other.y,other.z);rival.rotation.y=Math.PI-other.yaw}}
+function wire(c){
+ conn=c;
+ c.on('open',()=>{say(isHost?'Friend joined! Race to the flag.':'Connected! Race to the flag.');$('race').hidden=!isHost;
+  $('diff').disabled=true;$('prev').disabled=$('next').disabled=true;
+  if(isHost){sentL=0;load()}});
+ c.on('data',d=>{
+  if(d.t==='level'&&!isHost&&d.L>=1&&d.L<=100){L=Math.floor(d.L);load()}
+  if(d.t==='pos'&&[d.x,d.z,d.y,d.yaw].every(Number.isFinite)&&d.who>=0&&d.who<=6)other=d;
+  if(d.t==='win'&&d.L===L&&!won){won=over=true;$('msg').textContent='Your friend won this race!'}});
+ c.on('close',()=>{say('Your friend left. Refresh to play again.');conn=null;if(rival)rival.visible=false})}
+function start(host){
+ if(!window.Peer){say('Could not load the multiplayer library.');return}
+ const code=host?Array.from({length:6},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*31)]).join(''):$('code').value.trim().toUpperCase();
+ if(!code){say('Type the room code first.');return}
+ if(peer)peer.destroy();
+ isHost=host;conn=null;say('Connecting…');
+ peer=host?new Peer('zmaze-'+code):new Peer();
+ peer.on('open',()=>{if(host){$('code').value=code;say('Room code: '+code+'. Waiting for your friend…')}else wire(peer.connect('zmaze-'+code))});
+ peer.on('connection',c=>{if(isHost&&!conn)wire(c);else c.close()});
+ peer.on('error',e=>say(e.type==='peer-unavailable'?'Room not found. Check the code.':'Connection problem. Try again.'))}
+$('host').onclick=()=>start(true);
+$('join').onclick=()=>start(false);
+$('race').onclick=()=>{L=L%100+1;sentL=0;load()};
 load();frame();
 </script></body></html>
