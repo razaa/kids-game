@@ -242,6 +242,9 @@ function collect(){
  $('msg').textContent=`You collected ${it.icon}!`;showBag()}
 $('get').onpointerdown=collect;
 addEventListener('keydown',e=>{if(e.code=='KeyC'&&e.target.id!=='code'&&!e.repeat)collect()});
+function setFull(on){document.body.classList.toggle('full',on);$('full').textContent=on?'✕ Exit':'⛶ Full screen'}
+$('full').onclick=()=>{const on=!document.body.classList.contains('full');setFull(on);try{const q=on?document.documentElement.requestFullscreen?.():document.fullscreenElement&&document.exitFullscreen();q&&q.catch(()=>{})}catch(e){}};
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)setFull(false)});
 $('view').onclick=()=>{map=!map;$('view').textContent=map?'👀 Follow view':'🗺️ Map view'};
 setInterval(()=>{burn();draw()},200);
 let peer,conn,isHost=false,rival,rivalWho=-1,other=null,sentL=0,told=false,lastSend=0;
