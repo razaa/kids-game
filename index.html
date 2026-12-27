@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<title>Zara’s Obstacle Maze</title>
+<title>Z’s Game</title>
 <meta name="claude:search" content="A 3D maze game with pick-your-character (cat, robot, bunny, frog), 100 levels that get harder, with blinking fire, keys and darkness. Players walk in first person or switch to an isometric map view, and move with arrows or swipes and collect virtual gifts.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
@@ -32,9 +32,14 @@ select{font:inherit;padding:6px}
 .full #warn{position:fixed;top:40%}
 #get{position:absolute;right:14px;bottom:126px;width:72px;height:72px;margin:0;padding:0;border-radius:50%;background:#0005;border:3px solid #fffa;color:#fff;font-weight:bold;z-index:2;touch-action:none;user-select:none}
 .full #get{position:fixed;right:30px;bottom:calc(env(safe-area-inset-bottom,0px) + 134px)}
+#intro{position:fixed;inset:0;z-index:10;background:var(--bg);overflow:auto;padding:12vh 16px}
+#intro[hidden]{display:none}
+#intro h1{font-size:48px}
+[data-t][aria-pressed=true],#go{background:var(--pop);color:var(--bg)}
 #gifts{font-size:24px;overflow-wrap:anywhere}
-</style></head><body><main>
-<h1>Zara’s Obstacle Maze</h1>
+</style></head><body><div id="intro"><h1>Z’s Game</h1><p>Find the way out, grab the gifts and escape the villain!</p><p>Choose your maze:</p><p><button data-t="0">🌳 Garden</button><button data-t="1">🏰 Castle</button><button data-t="2">❄️ Ice</button><button data-t="3">🌵 Desert</button></p><button id="go">▶ Start</button></div>
+<main><button id="menu">🏠 Menu</button>
+<h1>Z’s Game</h1>
 <p><button id="prev" aria-label="Previous level">◀</button> <b id="lv"></b> <button id="next" aria-label="Next level">▶</button></p>
 <p>Pick your character: <button data-h="0">🐱 Cat</button><button data-h="1">🤖 Robot</button><button data-h="2">🐰 Bunny</button><button data-h="3">🐸 Frog</button><button data-h="4">👧 Maya</button><button data-h="5">👦 Leo</button><button data-h="6">🥷 Ninja</button></p>
 <p><label>Difficulty <select id="diff"><option value="0">Easy</option><option value="1" selected>Medium</option><option value="2">Hard</option></select></label></p>
@@ -171,11 +176,13 @@ function frame(now){
  const v=3.5*Math.max(1,1/asp);cam.left=-v*asp;cam.right=v*asp;cam.top=v;cam.bottom=-v;cam.updateProjectionMatrix();
  lamp.position.set(X,1,Z);
  if(map){cam.position.set(X+8,8,Z+8);cam.lookAt(X,0,Z)}
- const fx=Math.sin(yaw),fz=-Math.cos(yaw);sun.position.set(X+3,7,Z+2);sun.target.position.set(X,0,Z);
+ sun.position.set(X+3,7,Z+2);sun.target.position.set(X,0,Z);
  const moving=(held.f||held.b)&&!won,sw=moving?Math.sin(now/90):0;hero.rotation.z=sw*.06;if(jt<=0)hero.position.y=Math.abs(sw)*.04;
  flames.forEach((o,i)=>{o.scale.set(1,1+Math.sin(now/70+i)*.2,1);o.rotation.y=now/200});
  items.forEach((t,i)=>t.o.position.y=.4+Math.sin(now/300+i)*.07);
- eye.position.set(X-fx*.75,2,Z-fz*.75);eye.lookAt(X+fx*.6,.2,Z+fz*.6);
+ if(moving&&!P.size)orbit=Math.atan2(Math.sin(orbit),Math.cos(orbit))*.92;
+ const fx=Math.sin(yaw),fz=-Math.cos(yaw),a=yaw+orbit,k=(1-Math.cos(orbit))/2,back=(.75+.15*k)*zoom,ahead=.6*(1-k);
+ eye.position.set(X-Math.sin(a)*back,.6+(1.4-.3*k)*zoom,Z+Math.cos(a)*back);eye.lookAt(X+fx*ahead,.2+.35*k,Z+fz*ahead);cam.zoom=1/zoom;
  if(keyM)keyM.rotation.y+=.04;
  R.render(scene,map?cam:eye);requestAnimationFrame(frame)}
 document.querySelectorAll('[data-h]').forEach(e=>e.onclick=()=>{who=+e.dataset.h;try{localStorage.zhero=who}catch(x){}
@@ -196,12 +203,16 @@ onkeydown=e=>{if(e.target.id==='code')return;if(K[e.code]){e.preventDefault();he
 onkeyup=e=>{held[K[e.code]]=0};
 onblur=()=>{for(const k in held)held[k]=0};
 document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);held[b.dataset.k]=1};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>held[b.dataset.k]=0;b.oncontextmenu=e=>e.preventDefault()});
-let t=null;$('c').onpointerdown=e=>{t=e.clientX;$('c').setPointerCapture(e.pointerId)};
-$('c').onpointermove=e=>{if(t!==null){yaw+=(e.clientX-t)*.008;t=e.clientX}};
-$('c').onpointerup=$('c').onpointercancel=()=>t=null;
-function setFull(on){document.body.classList.toggle('full',on);$('full').textContent=on?'✕ Exit':'⛶ Full screen'}
-$('full').onclick=()=>{const on=!document.body.classList.contains('full');setFull(on);try{const q=on?document.documentElement.requestFullscreen?.():document.fullscreenElement&&document.exitFullscreen();q&&q.catch(()=>{})}catch(e){}};
-document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)setFull(false)});
+const P=new Map();let orbit=0,zoom=1,gap=0;
+const setZoom=v=>zoom=Math.max(.65,Math.min(2,v));
+const spread=()=>{const[a,b]=[...P.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
+$('c').onpointerdown=e=>{$('c').setPointerCapture(e.pointerId);P.set(e.pointerId,{x:e.clientX,y:e.clientY});if(P.size==2)gap=spread()};
+$('c').onpointermove=e=>{const q=P.get(e.pointerId);if(!q)return;
+ if(P.size==1)orbit+=(e.clientX-q.x)*.012;
+ q.x=e.clientX;q.y=e.clientY;
+ if(P.size==2){const d=spread();if(d&&gap)setZoom(zoom*gap/d);gap=d}};
+$('c').onpointerup=$('c').onpointercancel=$('c').onlostpointercapture=e=>P.delete(e.pointerId);
+$('c').addEventListener('wheel',e=>{e.preventDefault();setZoom(zoom*(e.deltaY>0?1.08:.92))},{passive:false});
 let sid=null;const st=$('stick');
 function steer(e){const r=st.getBoundingClientRect();let a=(e.clientX-r.left-r.width/2)/40,b=(e.clientY-r.top-r.height/2)/40;const d=Math.max(1,Math.hypot(a,b));a/=d;b/=d;
  $('knob').style.transform=`translate(${a*35}px,${b*35}px)`;
@@ -224,8 +235,8 @@ function placeItems(){
   const o=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c)}));o.scale.set(.45,.45,1);o.position.set(i%n,.4,Math.floor(i/n));scene.add(o);return{i,o,icon:G[i%10]}});
  showBag()}
 function collect(){
- const it=items.find(t=>t.i==p&&t.o.visible);
  if(won)return;
+ const it=items.find(t=>t.i==p&&t.o.visible);
  if(!it){$('msg').textContent='Get closer to a gift first.';return}
  it.o.visible=false;bag+=it.icon;try{localStorage.zbag=bag}catch(e){}
  $('msg').textContent=`You collected ${it.icon}!`;showBag()}
@@ -271,17 +282,31 @@ function texture(base,dots,size,count,rx,ry){
  const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,128,128);
  for(let i=0;i<count;i++){g.fillStyle=dots[i%dots.length];g.beginPath();g.ellipse(Math.random()*128,Math.random()*128,size*(.5+Math.random()),size*.6,Math.random()*3,0,7);g.fill()}
  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);return t}
+let theme=0;try{theme=(+localStorage.ztheme||0)%4}catch(e){}
 function pretty(){
- const hedge=new THREE.MeshLambertMaterial({map:texture('#24552a',['#2f7d32','#4a9a3d','#1c4220','#69ad45'],6,420,1,1)});
- const path=new THREE.MeshLambertMaterial({map:texture('#b59b72',['#9c835c','#cdb58c','#8b7a5e'],3,300,n,n)});
- scene.children.forEach(o=>{const q=o.geometry&&o.geometry.parameters;if(!q)return;
-  if(q.height===1.1){o.material=hedge}
-  if(q.height===.2&&q.width===n)o.material=path});
- add(scene,box(n+12,.1,n+12),0x5f9c46,n/2-.5,-.2,n/2-.5);
+ const[w,dots,floor,ground,sky]=[
+  ['#24552a',['#2f7d32','#4a9a3d','#69ad45'],'#b59b72',0x5f9c46,0x9ad8f0],
+  ['#77777f',['#8d8d96','#66666e'],'#8a7b6a',0x4d6b45,0x8fa9c9],
+  ['#9fd6ee',['#d8f4ff','#76b9dc','#ffffff'],'#e8f4fa',0xf4faff,0xcfe8f5],
+  ['#c48a4a',['#dca564','#a9713a'],'#e3c78c',0xe8c47a,0xf7d9a0]][theme];
+ const wm=new THREE.MeshLambertMaterial({map:texture(w,dots,6,theme==1?60:350,1,1)});
+ if(theme==1){const c=wm.map.image,g=c.getContext('2d');g.strokeStyle='#44444c';g.lineWidth=3;for(let y=0;y<128;y+=32)for(let x=(y/32%2)*-32;x<128;x+=64)g.strokeRect(x,y,64,32)}
+ const fm=new THREE.MeshLambertMaterial({map:texture(floor,[w,floor],2,150,n,n)});
+ scene.children.forEach(o=>{const q=o.geometry&&o.geometry.parameters;if(!q)return;if(q.height===1.1)o.material=wm;if(q.height===.2&&q.width===n)o.material=fm});
+ if(L<=60)scene.background=new THREE.Color(sky);
+ add(scene,box(n+12,.1,n+12),ground,n/2-.5,-.2,n/2-.5);
+ const cyl=(r,h)=>new THREE.CylinderGeometry(r,r,h,10);
  for(let i=0;i<n+4;i+=2)for(const[a,b]of[[i-2,-2.2],[i-2,n+1.2],[-2.2,i-2],[n+1.2,i-2]]){
-  add(scene,new THREE.CylinderGeometry(.1,.14,.8,8),0x6d4523,a,.3,b);
-  add(scene,ball(.55),0x2e6b30,a,1.05,b);add(scene,ball(.38),0x3f8a3a,a+.15,1.55,b)}
+  if(theme==0){add(scene,cyl(.12,.8),0x6d4523,a,.3,b);add(scene,ball(.55),0x2e6b30,a,1.05,b)}
+  if(theme==1){add(scene,cyl(.45,1.8),0x9a9aa2,a,.8,b);add(scene,cone(.6,.8),0xa8323e,a,2.1,b)}
+  if(theme==2){add(scene,cone(.6,1.5),0xbfe6f5,a,.6,b);add(scene,cone(.35,.7),0xffffff,a,1.35,b)}
+  if(theme==3){add(scene,cyl(.18,1.3),0x3f7d45,a,.5,b);add(scene,box(.8,.16,.16),0x3f7d45,a,.7,b)}}
  sun.castShadow=L<=60;sun.shadow.mapSize.set(1024,1024);
  const sc=sun.shadow.camera;sc.left=sc.bottom=-6;sc.right=sc.top=6;sc.updateProjectionMatrix();scene.add(sun.target)}
+const marks=()=>document.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.t===theme));
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{theme=+b.dataset.t;try{localStorage.ztheme=theme}catch(e){}marks();if(!conn)load()});
+$('go').onclick=()=>$('intro').hidden=true;
+$('menu').onclick=()=>$('intro').hidden=false;
+marks();
 load();frame();
 </script></body></html>
