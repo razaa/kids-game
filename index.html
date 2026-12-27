@@ -77,7 +77,7 @@ let X=0,Z=0,yaw=0,map=false,eye,last=0;const held={};let jt=0;
 let R,scene,cam,hero,walls,flames=[],keyM,goal,who=0,amb,sun,lamp;
 try{who=+localStorage.zhero||0}catch(e){}
 const mat=c=>new THREE.MeshLambertMaterial({color:c});
-function add(g,geo,c,X,Y,Z){const o=new THREE.Mesh(geo,mat(c));o.position.set(X,Y,Z);g.add(o);return o}
+function add(g,geo,c,X,Y,Z){const o=new THREE.Mesh(geo,mat(c));o.position.set(X,Y,Z);o.castShadow=o.receiveShadow=true;g.add(o);return o}
 const ball=r=>new THREE.SphereGeometry(r,16,12),box=(a,b,c)=>new THREE.BoxGeometry(a,b,c),cone=(r,h)=>new THREE.ConeGeometry(r,h,12);
 const pos=i=>[i%n,Math.floor(i/n)];
 function human(k){
@@ -129,7 +129,7 @@ function character(k){
   add(g,ball(.035),0x10262d,q*.08,k==3?.7:.55,k==1?.16:k==3?.11:.165)}
  return g}
 function build(){
- if(!R){R=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});R.setSize(600,600,false)}
+ if(!R){R=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});R.setSize(600,600,false);R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;R.setPixelRatio(1)}
  scene=new THREE.Scene();scene.background=new THREE.Color(L>60?0x06141a:0x9ad8f0);
  cam=new THREE.OrthographicCamera(-3.5,3.5,3.5,-3.5,.1,100);
  amb=new THREE.AmbientLight(0xffffff,L>60?.08:.65);sun=new THREE.DirectionalLight(0xffffff,L>60?0:.6);sun.position.set(3,8,5);
@@ -144,7 +144,7 @@ function build(){
  flames=fires.map(f=>{const[a,b]=pos(f);add(scene,box(.6,.04,.6),0x444444,a,.03,b);const o=add(scene,cone(.25,.6),0xff6b1a,a,.32,b);o.material.emissive.set(0x992200);return o});
  keyM=null;if(key>=0){const[a,b]=pos(key);keyM=add(scene,new THREE.TorusGeometry(.18,.06,8,20),0xffd32a,a,.4,b)}
  goal=new THREE.Group();add(goal,box(.06,.9,.06),0xffffff,0,.45,0);add(goal,box(.4,.25,.04),0xff4757,.22,.76,0);goal.position.set(n-1,0,n-1);scene.add(goal);
- hero=character(who);scene.add(hero);X=Z=0;foe=character(7);scene.add(foe);resetFoe();placeItems();addRival();yaw=m[0].open[1]?Math.PI/2:Math.PI;eye=new THREE.PerspectiveCamera(75,1,.05,60)}
+ hero=character(who);scene.add(hero);X=Z=0;foe=character(7);scene.add(foe);resetFoe();placeItems();addRival();pretty();yaw=m[0].open[1]?Math.PI/2:Math.PI;eye=new THREE.PerspectiveCamera(75,1,.05,60)}
 function draw(){
  flames.forEach(o=>o.visible=lit());
  if(keyM)keyM.visible=key>=0}
@@ -171,7 +171,11 @@ function frame(now){
  const v=3.5*Math.max(1,1/asp);cam.left=-v*asp;cam.right=v*asp;cam.top=v;cam.bottom=-v;cam.updateProjectionMatrix();
  lamp.position.set(X,1,Z);
  if(map){cam.position.set(X+8,8,Z+8);cam.lookAt(X,0,Z)}
- const fx=Math.sin(yaw),fz=-Math.cos(yaw);eye.position.set(X-fx*.75,2,Z-fz*.75);eye.lookAt(X+fx*.6,.2,Z+fz*.6);
+ const fx=Math.sin(yaw),fz=-Math.cos(yaw);sun.position.set(X+3,7,Z+2);sun.target.position.set(X,0,Z);
+ const moving=(held.f||held.b)&&!won,sw=moving?Math.sin(now/90):0;hero.rotation.z=sw*.06;if(jt<=0)hero.position.y=Math.abs(sw)*.04;
+ flames.forEach((o,i)=>{o.scale.set(1,1+Math.sin(now/70+i)*.2,1);o.rotation.y=now/200});
+ items.forEach((t,i)=>t.o.position.y=.4+Math.sin(now/300+i)*.07);
+ eye.position.set(X-fx*.75,2,Z-fz*.75);eye.lookAt(X+fx*.6,.2,Z+fz*.6);
  if(keyM)keyM.rotation.y+=.04;
  R.render(scene,map?cam:eye);requestAnimationFrame(frame)}
 document.querySelectorAll('[data-h]').forEach(e=>e.onclick=()=>{who=+e.dataset.h;try{localStorage.zhero=who}catch(x){}
@@ -263,5 +267,21 @@ function start(host){
 $('host').onclick=()=>start(true);
 $('join').onclick=()=>start(false);
 $('race').onclick=()=>{L=L%100+1;sentL=0;load()};
+function texture(base,dots,size,count,rx,ry){
+ const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,128,128);
+ for(let i=0;i<count;i++){g.fillStyle=dots[i%dots.length];g.beginPath();g.ellipse(Math.random()*128,Math.random()*128,size*(.5+Math.random()),size*.6,Math.random()*3,0,7);g.fill()}
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);return t}
+function pretty(){
+ const hedge=new THREE.MeshLambertMaterial({map:texture('#24552a',['#2f7d32','#4a9a3d','#1c4220','#69ad45'],6,420,1,1)});
+ const path=new THREE.MeshLambertMaterial({map:texture('#b59b72',['#9c835c','#cdb58c','#8b7a5e'],3,300,n,n)});
+ scene.children.forEach(o=>{const q=o.geometry&&o.geometry.parameters;if(!q)return;
+  if(q.height===1.1){o.material=hedge}
+  if(q.height===.2&&q.width===n)o.material=path});
+ add(scene,box(n+12,.1,n+12),0x5f9c46,n/2-.5,-.2,n/2-.5);
+ for(let i=0;i<n+4;i+=2)for(const[a,b]of[[i-2,-2.2],[i-2,n+1.2],[-2.2,i-2],[n+1.2,i-2]]){
+  add(scene,new THREE.CylinderGeometry(.1,.14,.8,8),0x6d4523,a,.3,b);
+  add(scene,ball(.55),0x2e6b30,a,1.05,b);add(scene,ball(.38),0x3f8a3a,a+.15,1.55,b)}
+ sun.castShadow=L<=60;sun.shadow.mapSize.set(1024,1024);
+ const sc=sun.shadow.camera;sc.left=sc.bottom=-6;sc.right=sc.top=6;sc.updateProjectionMatrix();scene.add(sun.target)}
 load();frame();
 </script></body></html>
